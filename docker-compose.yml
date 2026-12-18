@@ -1,0 +1,12 @@
+services:
+  mockpay:
+    build: .
+    image: mockpay:latest
+    ports:
+      - "8000:8000"
+    volumes:
+      - mockpay-data:/app/data
+    restart: unless-stopped
+
+volumes:
+  mockpay-data:

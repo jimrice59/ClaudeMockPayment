@@ -13,6 +13,19 @@ pytest -v
 
 Demo API key: `sk_test_demo`.
 
+## Docker
+
+```bash
+docker compose up --build -d   # http://localhost:8000/dashboard
+docker compose logs -f
+docker compose down            # add -v to also delete the database volume
+```
+
+The container seeds the database on every start (idempotent) and keeps SQLite in the
+`mockpay-data` volume at `/app/data`. The seeded webhook endpoint points at the app's own
+`/webhook-sink`. To deliver webhooks to a receiver on your host, register an endpoint
+such as `http://host.docker.internal:9000/hooks`.
+
 ## Test tokens
 | `source_token`     | Result                                  |
 |--------------------|-----------------------------------------|

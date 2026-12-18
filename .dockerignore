@@ -1,0 +1,15 @@
+.git
+.gitignore
+.venv
+.env
+.claude
+data
+tests
+openapi.json
+**/__pycache__
+**/*.pyc
+.pytest_cache
+*.egg-info
+Dockerfile
+docker-compose.yml
+.dockerignore
