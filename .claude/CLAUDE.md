@@ -4,10 +4,13 @@
 - **API Docs:** Auto-generated OpenAPI at `/docs` and `/openapi.json`
 
 ## Commands
-- Install: `uv sync` (or `pip install -e ".[dev]"`)
-- Seed DB: `python -m app.seed`
-- Run dev server: `uvicorn app.main:app --reload`
+All commands assume the project venv: `source .venv/bin/activate`, or prefix each with `.venv/bin/`.
+- Create venv: `python3 -m venv .venv`
+- Install: `pip install -e ".[dev]"` (re-run after changing `pyproject.toml`, e.g. `[project.scripts]`). `uv` isn't installed on this machine; `uv sync --extra dev` works where it is.
+- Seed DB: `python -m app.seed` (idempotent; reset with `rm data/payments.db` first)
+- Run dev server: `uvicorn app.main:app --reload` → http://127.0.0.1:8000/dashboard
 - Run tests: `pytest -v`
+- Export OpenAPI spec: `mockpay-openapi` writes `./openapi.json`; `mockpay-openapi --check` fails if it is stale. Regenerate and commit it whenever routes, schemas, or webhook payloads change.
 
 ## Rules
 Project rules live in `.claude/rules/` (Claude Code loads every `.md` file there automatically):
