@@ -1,0 +1,12 @@
+apiVersion: kustomize.config.k8s.io/v1beta1
+kind: Kustomization
+namespace: mockpay
+resources:
+  - namespace.yaml
+  - postgres.yaml
+  - mockpay.yaml
+# To use a registry image instead of the locally built mockpay:latest:
+# images:
+#   - name: mockpay
+#     newName: ghcr.io/<owner>/mockpay
+#     newTag: "0.1.0"

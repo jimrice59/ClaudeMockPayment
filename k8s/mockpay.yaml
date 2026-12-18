@@ -1,0 +1,138 @@
+# MockPay API + dashboard: 3 stateless replicas sharing the Postgres database.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mockpay
+  labels:
+    app.kubernetes.io/name: mockpay
+    app.kubernetes.io/part-of: mockpay
+spec:
+  replicas: 3
+  revisionHistoryLimit: 3
+  strategy:
+    type: RollingUpdate
+    rollingUpdate:
+      maxUnavailable: 1
+      maxSurge: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mockpay
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: mockpay
+        app.kubernetes.io/part-of: mockpay
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      topologySpreadConstraints:
+        - maxSkew: 1
+          topologyKey: kubernetes.io/hostname
+          whenUnsatisfiable: ScheduleAnyway
+          labelSelector:
+            matchLabels:
+              app.kubernetes.io/name: mockpay
+      initContainers:
+        # Waits for Postgres, then creates tables and seeds demo data. Every
+        # replica runs it; Postgres advisory locks make it safe to run concurrently.
+        - name: seed
+          image: mockpay:latest
+          imagePullPolicy: IfNotPresent
+          command:
+            - sh
+            - -c
+            - |
+              until python -c "from app.db import ping_db; ping_db()" 2>/dev/null; do
+                echo "waiting for postgres..."; sleep 2
+              done
+              exec python -m app.seed
+          env: &app-env
+            - name: POSTGRES_USER
+              valueFrom: {secretKeyRef: {name: postgres, key: POSTGRES_USER}}
+            - name: POSTGRES_PASSWORD
+              valueFrom: {secretKeyRef: {name: postgres, key: POSTGRES_PASSWORD}}
+            - name: POSTGRES_DB
+              valueFrom: {secretKeyRef: {name: postgres, key: POSTGRES_DB}}
+            - name: MOCKPAY_DATABASE_URL
+              value: postgresql+psycopg://$(POSTGRES_USER):$(POSTGRES_PASSWORD)@postgres:5432/$(POSTGRES_DB)
+          securityContext: &container-security
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts: &app-mounts
+            - name: tmp
+              mountPath: /tmp
+          resources:
+            requests:
+              cpu: 50m
+              memory: 96Mi
+            limits:
+              memory: 256Mi
+      containers:
+        - name: mockpay
+          image: mockpay:latest
+          imagePullPolicy: IfNotPresent
+          # Seeding is done by the initContainer, so skip the image's seed-then-serve CMD.
+          command: ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--proxy-headers"]
+          ports:
+            - name: http
+              containerPort: 8000
+          env: *app-env
+          readinessProbe:
+            httpGet:
+              path: /healthz  # 503 while the database is unreachable
+              port: http
+            periodSeconds: 5
+            failureThreshold: 2
+          livenessProbe:
+            # Deliberately not /healthz: a database outage shouldn't restart every replica.
+            httpGet:
+              path: /openapi.json
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 15
+            failureThreshold: 3
+          securityContext: *container-security
+          volumeMounts: *app-mounts
+          resources:
+            requests:
+              cpu: 100m
+              memory: 128Mi
+            limits:
+              memory: 384Mi
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mockpay
+  labels:
+    app.kubernetes.io/name: mockpay
+    app.kubernetes.io/part-of: mockpay
+spec:
+  selector:
+    app.kubernetes.io/name: mockpay
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: mockpay
+  labels:
+    app.kubernetes.io/name: mockpay
+    app.kubernetes.io/part-of: mockpay
+spec:
+  minAvailable: 2
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: mockpay

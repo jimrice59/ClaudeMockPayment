@@ -2,10 +2,11 @@
 
 import os
 from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import UTC, datetime
 from pathlib import Path
 
-from sqlalchemy import DateTime, create_engine
+from sqlalchemy import DateTime, create_engine, text
 from sqlalchemy.orm import DeclarativeBase, Session, sessionmaker
 from sqlalchemy.pool import StaticPool
 from sqlalchemy.types import TypeDecorator
@@ -13,8 +14,15 @@ from sqlalchemy.types import TypeDecorator
 DEFAULT_DATABASE_URL = "sqlite:///./data/payments.db"
 DATABASE_URL = os.environ.get("MOCKPAY_DATABASE_URL", DEFAULT_DATABASE_URL)
 
+# Postgres advisory-lock keys, so replicas starting together don't race.
+SCHEMA_LOCK = 0x4D4F434B01  # create_all
+SEED_LOCK = 0x4D4F434B02  # app.seed
+
 
 def make_engine(url: str):
+    """SQLite (default) or Postgres, e.g. `postgresql+psycopg://user:pw@host/db`."""
+    if not url.startswith("sqlite"):
+        return create_engine(url, pool_pre_ping=True)
     kwargs: dict = {"connect_args": {"check_same_thread": False}}
     if url in ("sqlite://", "sqlite:///:memory:"):
         kwargs["poolclass"] = StaticPool
@@ -50,10 +58,34 @@ def utcnow() -> datetime:
     return datetime.now(UTC)
 
 
+@contextmanager
+def advisory_lock(key: int, bind=None) -> Iterator[None]:
+    """Serialize a block across processes on Postgres; a no-op on SQLite."""
+    bind = bind or engine
+    if bind.dialect.name != "postgresql":
+        yield
+        return
+    with bind.connect() as conn:
+        conn.execute(text("SELECT pg_advisory_lock(:k)"), {"k": key})
+        conn.commit()
+        try:
+            yield
+        finally:
+            conn.execute(text("SELECT pg_advisory_unlock(:k)"), {"k": key})
+            conn.commit()
+
+
 def init_db(bind=None) -> None:
     from app import models  # noqa: F401  (register tables)
 
-    Base.metadata.create_all(bind=bind or engine)
+    bind = bind or engine
+    with advisory_lock(SCHEMA_LOCK, bind):
+        Base.metadata.create_all(bind=bind)
+
+
+def ping_db() -> None:
+    with engine.connect() as conn:
+        conn.execute(text("SELECT 1"))
 
 
 def get_db() -> Iterator[Session]:

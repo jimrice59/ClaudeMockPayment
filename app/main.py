@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse, RedirectResponse
 
-from app.db import init_db
+from app.db import init_db, ping_db
 from app.routers import dashboard, v1, webhook_events
 from app.services.errors import ServiceError
 
@@ -47,6 +47,16 @@ async def service_error_handler(request: Request, exc: ServiceError) -> JSONResp
 @app.get("/", include_in_schema=False)
 def root():
     return RedirectResponse("/dashboard")
+
+
+@app.get("/healthz", include_in_schema=False)
+def healthz():
+    """Liveness/readiness probe: 200 when the database answers."""
+    try:
+        ping_db()
+    except Exception as exc:  # noqa: BLE001
+        return JSONResponse(status_code=503, content={"status": "unavailable", "error": type(exc).__name__})
+    return {"status": "ok"}
 
 
 app.include_router(v1.router)

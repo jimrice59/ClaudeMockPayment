@@ -11,7 +11,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app import schemas
-from app.db import SessionLocal, init_db
+from app.db import SEED_LOCK, SessionLocal, advisory_lock, init_db
 from app.models import Customer, Merchant, WebhookEndpoint
 from app.services import payments
 
@@ -60,7 +60,8 @@ def seed(db: Session) -> Merchant:
 
 def main() -> None:
     init_db()
-    with SessionLocal() as db:
+    # The lock lets every Kubernetes replica run the seed initContainer safely.
+    with advisory_lock(SEED_LOCK), SessionLocal() as db:
         merchant = seed(db)
         print(f"Seeded merchant '{merchant.name}' ({merchant.id}) with API key {merchant.api_key}")
 
