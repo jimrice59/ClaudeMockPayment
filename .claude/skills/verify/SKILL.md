@@ -1,11 +1,11 @@
 ---
 name: verify
-description: Verify MockPay end to end - runs the pytest suite, checks openapi.json is current, and runs a live smoke test (seed, real uvicorn server, payments, refunds, idempotency, signed webhooks, unreachable endpoints, replay, dashboard) against a throwaway DB. Use before committing, after any change to app/, or when asked to verify, check, or confirm the app works.
+description: Verify MockPay end to end - runs the pytest suite, checks openapi.json is current, and runs a live smoke test (seed, real uvicorn server, payments, refunds, idempotency, signed webhooks, unreachable endpoints, replay, dashboard) against a throwaway DB, and builds and runs the Docker image. Use before committing, after any change to app/, or when asked to verify, check, or confirm the app works.
 ---
 
 # Verify MockPay
 
-Run all three steps from the repo root, even if an early one fails, so the report is complete.
+Run all four steps from the repo root, even if an early one fails, so the report is complete.
 
 1. **Unit/integration tests**
    ```bash
@@ -23,6 +23,12 @@ Run all three steps from the repo root, even if an early one fails, so the repor
    .venv/bin/python .claude/skills/verify/smoke.py
    ```
    This seeds a temp SQLite DB, starts uvicorn on a free port, and runs real HTTP checks, including a local receiver that validates HMAC signatures. It never touches `./data/payments.db` or a dev server on :8000, and it stops the server it started. On failure it prints the path of the server log; read it before diagnosing.
+
+4. **Docker build and run**
+   ```bash
+   .venv/bin/python .claude/skills/verify/docker_check.py
+   ```
+   This builds the image under a throwaway tag, runs it on a free port with an anonymous volume, and checks that the health check passes, the app runs as non-root, the database is seeded, a payment succeeds, and its webhook reaches the in-container sink. It removes only the container and image it created, never the compose stack or the `mockpay-data` volume. On failure it prints the last 40 lines of the container log. Exit code 3 means skipped (no Docker CLI, or the daemon isn't running): report it as skipped, not failed, and suggest starting Docker Desktop.
 
 ## Reporting
 

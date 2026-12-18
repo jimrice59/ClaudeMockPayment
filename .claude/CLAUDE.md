@@ -10,8 +10,9 @@ All commands assume the project venv: `source .venv/bin/activate`, or prefix eac
 - Seed DB: `python -m app.seed` (idempotent; reset with `rm data/payments.db` first)
 - Run dev server: `uvicorn app.main:app --reload` → http://127.0.0.1:8000/dashboard
 - Run tests: `pytest -v`
-- Full verification: `/verify` skill (pytest + spec check + live smoke test via `.claude/skills/verify/smoke.py`)
-  - Enforced automatically: a `PreToolUse` hook (`.claude/hooks/verify-before-commit.py`, wired in `.claude/settings.json`) runs these checks before any `git commit` when `app/`, `tests/`, `pyproject.toml`, or the verify skill have changes, and blocks the commit on failure.
+- Full verification: `/verify` skill (pytest + spec check + live smoke test via `.claude/skills/verify/smoke.py` + Docker build/run check via `.claude/skills/verify/docker_check.py`)
+  - Enforced automatically: a `PreToolUse` hook (`.claude/hooks/verify-before-commit.py`, wired in `.claude/settings.json`) runs the first three checks (not Docker) before any `git commit` when `app/`, `tests/`, `pyproject.toml`, or the verify skill have changes, and blocks the commit on failure.
+- Docker: `docker compose up --build -d` → http://localhost:8000/dashboard (SQLite in the `mockpay-data` volume)
 - Export OpenAPI spec: `mockpay-openapi` writes `./openapi.json`; `mockpay-openapi --check` fails if it is stale. Regenerate and commit it whenever routes, schemas, or webhook payloads change.
 
 ## Rules
