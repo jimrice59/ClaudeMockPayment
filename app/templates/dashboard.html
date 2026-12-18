@@ -1,0 +1,174 @@
+{% if not partial %}<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>MockPay Dashboard</title>
+  <script src="https://cdn.tailwindcss.com/3.4.16"></script>
+  <script src="https://unpkg.com/htmx.org@2.0.4"></script>
+</head>
+<body class="bg-slate-50 text-slate-800 min-h-screen">
+  <header class="bg-white border-b border-slate-200">
+    <div class="max-w-7xl mx-auto px-4 py-3 flex flex-wrap items-center gap-4 justify-between">
+      <div class="flex items-center gap-3">
+        <span class="text-lg font-semibold">MockPay</span>
+        <span class="text-sm text-slate-500">{{ merchant.name if merchant else "No merchant" }}</span>
+      </div>
+      <form method="get" action="/dashboard" class="flex items-center gap-2 text-sm">
+        <label for="api-key" class="text-slate-500">API key</label>
+        <input id="api-key" name="api_key" value="{{ api_key }}"
+               class="border border-slate-300 rounded px-2 py-1 font-mono w-48">
+        <button class="px-3 py-1 rounded bg-slate-800 text-white">Use</button>
+        <a href="/docs" class="ml-2 text-indigo-600 hover:underline">API docs →</a>
+      </form>
+    </div>
+  </header>
+  <main class="max-w-7xl mx-auto px-4 py-6">
+{% endif %}
+<div id="console" hx-include="#api-key" hx-target="#console" hx-swap="outerHTML" class="space-y-6">
+  {% if flash %}
+  <div class="rounded px-4 py-2 text-sm {{ 'bg-red-100 text-red-800' if flash_error else 'bg-emerald-100 text-emerald-800' }}">{{ flash }}</div>
+  {% endif %}
+
+  {% if not merchant %}
+  <div class="rounded bg-amber-100 text-amber-900 px-4 py-3 text-sm">
+    No merchant found for API key <code class="font-mono">{{ api_key }}</code>. Run <code class="font-mono">python -m app.seed</code>.
+  </div>
+  {% else %}
+
+  <!-- Summary bar -->
+  <section class="grid grid-cols-2 md:grid-cols-4 gap-4">
+    {% for label, value in [
+      ("Completed volume", summary.completed_volume_cents | usd),
+      ("Payments", summary.payment_count),
+      ("Failed", summary.failed_count),
+      ("Refunded", summary.refunded_cents | usd)] %}
+    <div class="bg-white rounded-lg border border-slate-200 p-4">
+      <div class="text-xs uppercase tracking-wide text-slate-500">{{ label }}</div>
+      <div class="text-2xl font-semibold mt-1">{{ value }}</div>
+    </div>
+    {% endfor %}
+  </section>
+
+  <div class="grid lg:grid-cols-3 gap-6">
+    <!-- Quick test form -->
+    <section class="bg-white rounded-lg border border-slate-200 p-4">
+      <h2 class="font-semibold mb-3">Quick test payment</h2>
+      <form hx-post="/dashboard/payments" class="space-y-3 text-sm">
+        <label class="block">Amount (cents)
+          <input name="amount_cents" type="number" min="1" value="1000" required
+                 class="mt-1 w-full border border-slate-300 rounded px-2 py-1">
+        </label>
+        <label class="block">Customer
+          <select name="customer_id" class="mt-1 w-full border border-slate-300 rounded px-2 py-1">
+            <option value="">— none —</option>
+            {% for c in customers %}<option value="{{ c.id }}">{{ c.name }} ({{ c.email }})</option>{% endfor %}
+          </select>
+        </label>
+        <label class="block">Source token
+          <select name="source_token" class="mt-1 w-full border border-slate-300 rounded px-2 py-1 font-mono">
+            <option>tok_visa</option><option>tok_decline</option><option>tok_insufficient</option>
+          </select>
+        </label>
+        <button class="w-full rounded bg-indigo-600 text-white py-2 font-medium hover:bg-indigo-700">Create payment</button>
+      </form>
+    </section>
+
+    <!-- Transactions -->
+    <section class="bg-white rounded-lg border border-slate-200 p-4 lg:col-span-2 overflow-x-auto">
+      <h2 class="font-semibold mb-3">Transactions</h2>
+      <table class="w-full text-sm">
+        <thead class="text-left text-xs uppercase text-slate-500 border-b">
+          <tr><th class="py-2 pr-2">ID</th><th class="pr-2">Customer</th><th class="pr-2 text-right">Amount</th>
+              <th class="pr-2">Status</th><th class="pr-2">Failure</th><th class="pr-2 text-right">Refunded</th><th>Refund</th></tr>
+        </thead>
+        <tbody>
+        {% set names = {} %}{% for c in customers %}{% set _ = names.update({c.id: c.name}) %}{% endfor %}
+        {% for p in payments %}
+          <tr class="border-b last:border-0 align-middle">
+            <td class="py-2 pr-2 font-mono text-xs">{{ p.id }}</td>
+            <td class="pr-2">{{ names.get(p.customer_id, "—") }}</td>
+            <td class="pr-2 text-right">{{ p.amount_cents | usd }}</td>
+            <td class="pr-2">
+              <span class="px-2 py-0.5 rounded-full text-xs font-medium {{ 'bg-emerald-100 text-emerald-800' if p.status == 'COMPLETED' else 'bg-red-100 text-red-800' }}">{{ p.status }}</span>
+            </td>
+            <td class="pr-2 text-xs text-slate-500">{{ p.failure_reason or "" }}</td>
+            <td class="pr-2 text-right">{{ p.refunded_amount_cents | usd }}</td>
+            <td>
+              {% if p.refundable_amount_cents > 0 %}
+              <form hx-post="/dashboard/payments/{{ p.id }}/refund" class="flex gap-1">
+                <input name="amount_cents" type="number" min="1" max="{{ p.refundable_amount_cents }}"
+                       placeholder="{{ p.refundable_amount_cents }}" title="Cents; blank = full remaining"
+                       class="w-20 border border-slate-300 rounded px-1 py-0.5 text-xs">
+                <button class="px-2 py-0.5 rounded bg-slate-800 text-white text-xs">Refund</button>
+              </form>
+              {% endif %}
+            </td>
+          </tr>
+        {% else %}
+          <tr><td colspan="7" class="py-4 text-center text-slate-400">No payments yet</td></tr>
+        {% endfor %}
+        </tbody>
+      </table>
+    </section>
+  </div>
+
+  <!-- Webhook monitor -->
+  <section class="bg-white rounded-lg border border-slate-200 p-4">
+    <div class="flex items-center justify-between mb-3">
+      <h2 class="font-semibold">Webhook monitor</h2>
+      <button hx-get="/dashboard/console" class="text-sm text-indigo-600 hover:underline">Refresh</button>
+    </div>
+    <form hx-post="/dashboard/webhooks/endpoints" class="flex flex-wrap gap-2 text-sm mb-4">
+      <input name="url" value="{{ default_sink_url }}" required
+             class="flex-1 min-w-64 border border-slate-300 rounded px-2 py-1 font-mono">
+      <button class="px-3 py-1 rounded bg-indigo-600 text-white">Add endpoint</button>
+    </form>
+    <ul class="text-sm mb-4 space-y-1">
+      {% for e in endpoints %}
+      <li class="flex flex-wrap gap-x-3 font-mono text-xs">
+        <span class="{{ 'text-emerald-700' if e.is_active else 'text-slate-400' }}">●</span>
+        <span>{{ e.url }}</span>
+        <span class="text-slate-500">secret: {{ e.secret }}</span>
+      </li>
+      {% else %}<li class="text-slate-400">No endpoints configured</li>{% endfor %}
+    </ul>
+
+    <h3 class="text-sm font-medium mb-2">Recent deliveries</h3>
+    <div class="space-y-2">
+      {% for d in deliveries %}
+      <details class="border border-slate-200 rounded">
+        <summary class="flex flex-wrap items-center gap-3 px-3 py-2 cursor-pointer text-sm">
+          <span class="px-2 py-0.5 rounded-full text-xs font-medium {{ 'bg-emerald-100 text-emerald-800' if d.succeeded else 'bg-red-100 text-red-800' }}">
+            {{ d.response_status or "ERR" }}
+          </span>
+          <span class="font-medium">{{ d.event_type }}</span>
+          <span class="font-mono text-xs text-slate-500">{{ d.id }}</span>
+          <span class="text-xs text-slate-400">{{ d.created_at.strftime("%Y-%m-%d %H:%M:%S") }} UTC</span>
+          {% if d.error %}<span class="text-xs text-red-700 truncate max-w-md">{{ d.error }}</span>{% endif %}
+          <button hx-post="/dashboard/deliveries/{{ d.id }}/replay" class="ml-auto px-2 py-0.5 rounded bg-slate-800 text-white text-xs">Replay</button>
+        </summary>
+        <pre class="bg-slate-900 text-slate-100 text-xs p-3 overflow-x-auto">{{ d.payload | pretty_json }}</pre>
+      </details>
+      {% else %}<p class="text-sm text-slate-400">No deliveries yet</p>{% endfor %}
+    </div>
+
+    <h3 class="text-sm font-medium mt-4 mb-2">Local /webhook-sink inbox</h3>
+    <div class="space-y-1">
+      {% for s in sink_log %}
+      <details class="border border-slate-200 rounded text-xs">
+        <summary class="px-3 py-1 cursor-pointer">{{ s.received_at }} · {{ s.headers.get("x-mockpay-event-type", "?") }} · <span class="font-mono">{{ s.headers.get("x-mockpay-event-id", "") }}</span></summary>
+        <pre class="bg-slate-900 text-slate-100 p-3 overflow-x-auto">{{ s.headers | pretty_json }}
+
+{{ s.body }}</pre>
+      </details>
+      {% else %}<p class="text-sm text-slate-400">Nothing received yet</p>{% endfor %}
+    </div>
+  </section>
+  {% endif %}
+</div>
+{% if not partial %}
+  </main>
+</body>
+</html>
+{% endif %}
