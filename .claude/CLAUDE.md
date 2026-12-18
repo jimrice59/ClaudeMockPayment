@@ -10,6 +10,7 @@
 - Run tests: `pytest -v`
 
 ## Rules
-- Represent all money as integer cents (`amount_cents: int`), never `float`.
-- Keep business logic (payments, refunds, webhook signing/dispatch) in `app/services/`, not inside route handlers.
-- Mock outbound `httpx` calls in `pytest` so unit/integration tests never make real network requests.
+Project rules live in `.claude/rules/` (Claude Code loads every `.md` file there automatically):
+- `money.md`: integer cents, never `float`
+- `architecture.md`: business logic belongs in `app/services/`
+- `testing.md`: mock all outbound `httpx` in tests
