@@ -1,7 +1,8 @@
 # MockPay
 
 Local-first mock payment service (merchants, customers, payments, refunds, signed webhooks)
-with OpenAPI docs at `/docs` and a dashboard at `/dashboard`. See `SPEC.md`.
+with OpenAPI docs at `/docs` and a dashboard at `/dashboard`. See `SPEC.md` for requirements
+and [docs/DESIGN.md](docs/DESIGN.md) for how it works, with diagrams.
 
 ```bash
 python3 -m venv .venv && source .venv/bin/activate
