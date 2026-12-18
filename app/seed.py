@@ -5,6 +5,7 @@ default webhook endpoint pointing at the local /webhook-sink. Safe to run repeat
 """
 
 import asyncio
+import os
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -16,7 +17,7 @@ from app.services import payments
 
 DEMO_API_KEY = "sk_test_demo"
 DEMO_MERCHANT_NAME = "Demo Coffee Roasters"
-DEFAULT_WEBHOOK_URL = "http://127.0.0.1:8000/webhook-sink"
+DEFAULT_WEBHOOK_URL = os.environ.get("MOCKPAY_SEED_WEBHOOK_URL", "http://127.0.0.1:8000/webhook-sink")
 
 CUSTOMERS = [
     ("ada@example.com", "Ada Lovelace"),
